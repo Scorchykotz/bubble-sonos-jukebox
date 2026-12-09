@@ -253,6 +253,7 @@ sonos_jukebox:
     margin-top: -40px;
     }
     .sj-toast.is-visible { opacity: .94; transform: none; }
+    .sj-panels[hidden] + .sj-toast { margin-top: -32px; }
     .sj-root.is-unavailable .sj-controls, .sj-root.is-unavailable .sj-volrow, .sj-root.is-unavailable .sj-progress { opacity: .35; pointer-events: none; }
     ${((this.config && this.config.sonos_jukebox) || {}).show_base_card ? '' : '.bubble-media-player-container, .bubble-sub-button-container { display: none !important; }'}
     ${(() => {
