@@ -1,6 +1,6 @@
 sonos_jukebox:
   name: Sonos Jukebox
-  version: v1.0.0
+  version: v1.1.0
   creator: Albus
   supported:
     - media-player
@@ -257,7 +257,7 @@ sonos_jukebox:
     ${((this.config && this.config.sonos_jukebox) || {}).show_base_card ? '' : '.bubble-media-player-container, .bubble-sub-button-container { display: none !important; }'}
     ${(() => {
       /* Sonos Jukebox – Bubble Card module. Everything below runs inside the card. */
-      const VERSION = '1.0.0';
+      const VERSION = '1.1.0';
       const MID = 'sonos_jukebox';
       const ctx = this;
       const H0 = ctx._hass;
@@ -267,7 +267,7 @@ sonos_jukebox:
       if (ctx.__sj && ctx.__sj.version !== VERSION) { ctx.__sj.destroy(); ctx.__sj = null; }
 
       if (!ctx.__sj) ctx.__sj = (function make() {
-        const S = { version: VERSION, H: H0, ent: entity, cfg: {}, tab: null, expanded: new Set(), sig: {}, drag: null, last: {}, qShowAll: false };
+        const S = { version: VERSION, H: H0, ent: entity, cfg: {}, tab: null, open: true, expanded: new Set(), sig: {}, drag: null, last: {}, qShowAll: false };
         const G = window.__sjCache || (window.__sjCache = { fav: {}, lib: {}, oe: null, signed: {}, oeFailed: false });
         const TTL = 10 * 60 * 1000;
         const F = { SEEK: 2, VOLUME_SET: 4, VOLUME_MUTE: 8, PREV: 16, NEXT: 32, SHUFFLE: 32768, REPEAT: 262144 };
@@ -429,7 +429,7 @@ sonos_jukebox:
           prev: $('[data-act="prev"]'), next: $('[data-act="next"]'), mute: $('[data-act="mute-group"]'),
           vol: $('[data-drag="groupvol"]'), volName: $('.sj-vol-name'), volVal: $('.sj-vol-val'),
           sleepBtn: $('[data-act="sleep"]'), sleepBadge: $('.sj-badge'), sleepMenu: $('.sj-sleep'),
-          tabs: $('.sj-tabs'), toast: $('.sj-toast'),
+          tabs: $('.sj-tabs'), panelsWrap: $('.sj-panels'), toast: $('.sj-toast'),
           panels: { favorites: $('[data-panel="favorites"]'), jukebox: $('[data-panel="jukebox"]'), rooms: $('[data-panel="rooms"]'), queue: $('[data-panel="queue"]') },
         };
         S.root = root;
@@ -553,14 +553,19 @@ sonos_jukebox:
         };
         const renderTabs = () => {
           const list = tabList();
-          const key = list.join(',') + '|' + S.tab;
+          const key = list.join(',') + '|' + S.tab + '|' + S.open;
           if (S.sig.tabs === key) return;
           S.sig.tabs = key;
           S.els.tabs.hidden = list.length < 2;
-          S.els.tabs.innerHTML = list.map((k) => '<button class="sj-tab' + (k === S.tab ? ' is-active' : '') + '" data-act="tab" data-tab="' + k + '">' + icon(TABS[k].icon) + '<span>' + TABS[k].label + '</span></button>').join('');
+          S.els.tabs.innerHTML = list.map((k) => '<button class="sj-tab' + (k === S.tab && S.open ? ' is-active' : '') + '" data-act="tab" data-tab="' + k + '" aria-expanded="' + (k === S.tab && S.open) + '">' + icon(TABS[k].icon) + '<span>' + TABS[k].label + '</span></button>').join('');
+          S.els.panelsWrap.hidden = !S.open;
           Object.keys(S.els.panels).forEach((k) => { S.els.panels[k].hidden = k !== S.tab; });
         };
         const setTab = (t) => {
+          if (S.cfg.collapsible) {
+            if (S.open && t === S.tab) { S.open = false; renderTabs(); return; }
+            S.open = true;
+          }
           S.tab = t;
           ls.set('sj-tab-' + S.ent, t);
           renderTabs();
@@ -912,6 +917,7 @@ sonos_jukebox:
 
         /* ---------- panel dispatcher ---------- */
         const renderPanel = (force) => {
+          if (!S.open) return;
           const t = S.tab;
           if (t === 'favorites') renderFavorites(force);
           else if (t === 'jukebox') {
@@ -1151,6 +1157,7 @@ sonos_jukebox:
             S.last = {};
             const tabs = tabList();
             const saved = ls.get('sj-tab-' + ent, null);
+            S.open = !cfg.collapsible;
             if (!S.tab || tabs.indexOf(S.tab) === -1) S.tab = tabs.indexOf(saved) !== -1 && cfg.remember_tab !== false ? saved : tabs.indexOf(cfg.default_tab) !== -1 ? cfg.default_tab : tabs[0];
             S.els.jbOwn = null;
           }
@@ -1253,6 +1260,11 @@ sonos_jukebox:
         - name: remember_tab
           label: Zuletzt geöffneten Bereich merken
           default: true
+          selector:
+            boolean: {}
+        - name: collapsible
+          label: Bereiche ein- und ausklappbar (starten zugeklappt)
+          default: false
           selector:
             boolean: {}
         - name: favorite_columns
