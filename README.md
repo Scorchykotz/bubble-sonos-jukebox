@@ -66,6 +66,9 @@ Alle Optionen lassen sich auch im Karten-Editor unter *Modules → Sonos Jukebox
 | `show_link_input` | `true` | Feld zum Einfügen von Spotify-Links |
 | `show_spotify_library` / `autoload_library` | `true` | Spotify-Bibliothek anzeigen / automatisch laden |
 | `library_columns` | `3` | Spalten der Spotify-Bibliothek |
+| `show_account_switch` | `true` | bei mehreren Spotify-Konten Umschalter über den Playlists zeigen |
+| `spotify_account` | erstes Konto | Standard-Konto (Name wie in der Spotify-Integration) |
+| `spotify_accounts` | – | Konto pro HA-Benutzer: Liste aus `user` (Anzeigename) und `account` |
 | `shuffle_on_play` | `false` | beim Abspielen einer Playlist Zufallswiedergabe einschalten |
 | `speakers` | alle Sonos | Lautsprecher im Bereich *Räume* |
 | `show_eq` | `true` | Klangeinstellungen pro Lautsprecher |
@@ -74,6 +77,8 @@ Alle Optionen lassen sich auch im Karten-Editor unter *Modules → Sonos Jukebox
 ## Hinweise
 
 - Spotify-Links werden über die Sonos-Integration als *Share-Link* abgespielt.
+- Mehrere Spotify-Konten: jedes Konto als eigenen Eintrag der Spotify-Integration hinzufügen. Welches Konto
+  ein Gerät zeigt, wählt man über den Umschalter (wird im Browser gemerkt) oder per `spotify_accounts`.
 - Die Restzeit des Sleep-Timers stellt die Sonos-Integration nicht bereit; das Modul merkt sich
   den Ablaufzeitpunkt deshalb lokal im Browser.
 - Namen und Cover eigener Playlists holt das Modul über Spotifys öffentlichen oEmbed-Dienst.

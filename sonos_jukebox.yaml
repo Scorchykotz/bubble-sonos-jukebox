@@ -1,6 +1,6 @@
 sonos_jukebox:
   name: Sonos Jukebox
-  version: v1.1.0
+  version: v1.2.0
   creator: Albus
   supported:
     - media-player
@@ -172,6 +172,7 @@ sonos_jukebox:
     }
     .sj-chip ha-icon { --mdc-icon-size: 18px; }
     .sj-chip.is-on { background: var(--sj-accent) !important; color: var(--sj-on-accent); }
+    .sj-acc { margin: -2px 0 12px; }
     .sj-grid { display: grid; grid-template-columns: repeat(var(--sj-cols, 3), minmax(0, 1fr)); gap: 12px 10px; }
     .sj-tile { display: flex; flex-direction: column; gap: 6px; cursor: pointer; min-width: 0; text-align: left; }
     .sj-tile-art {
@@ -258,7 +259,7 @@ sonos_jukebox:
     ${((this.config && this.config.sonos_jukebox) || {}).show_base_card ? '' : '.bubble-media-player-container, .bubble-sub-button-container { display: none !important; }'}
     ${(() => {
       /* Sonos Jukebox – Bubble Card module. Everything below runs inside the card. */
-      const VERSION = '1.1.0';
+      const VERSION = '1.2.0';
       const MID = 'sonos_jukebox';
       const ctx = this;
       const H0 = ctx._hass;
@@ -668,25 +669,72 @@ sonos_jukebox:
           toast(mode === 'replace' ? 'Wird abgespielt' : mode === 'next' ? 'Kommt als Nächstes' : 'Zur Warteschlange hinzugefügt');
           S.sig.queue = null;
         };
+        /* ---------- Spotify-Konten ---------- */
+        const ACC_KEY = 'sj-spotify-account';
+        const isLibNode = (x) => String(x && x.media_content_type).indexOf('spotify://library') === 0;
+        const norm = (v) => String(v == null ? '' : v).trim().toLowerCase();
+        const accMatch = (a, want) => {
+          const w = norm(want);
+          if (!w) return false;
+          const t = norm(a.title);
+          return t === w || norm(a.id).endsWith(w) || (w.length > 2 && t.indexOf(w) !== -1);
+        };
+        const userMatch = (want) => {
+          const u = S.H.user || {};
+          const w = norm(want);
+          return !!w && (w === norm(u.name) || w === norm(u.id));
+        };
+        const pickAccount = (accs) => {
+          if (!accs || !accs.length) return null;
+          const saved = ls.get(ACC_KEY, null);
+          let a = saved ? accs.find((x) => x.id === saved) : null;
+          if (!a && Array.isArray(S.cfg.spotify_accounts)) {
+            const m = S.cfg.spotify_accounts.find((x) => x && userMatch(x.user));
+            if (m) a = accs.find((x) => accMatch(x, m.account));
+          }
+          if (!a && S.cfg.spotify_account) a = accs.find((x) => accMatch(x, S.cfg.spotify_account));
+          return a || accs[0];
+        };
+        const curAccId = () => { const a = pickAccount(G.acc); return a ? a.id : null; };
+        const findAccounts = async () => {
+          const r = await retry(() => browse());
+          const kids = r.children || [];
+          let accs = kids.filter(isLibNode);
+          if (!accs.length) {
+            // mehrere Konten können unter einem gemeinsamen Knoten „Spotify“ liegen
+            const groups = kids.filter((x) => x.can_expand && /spotify/i.test(String(x.media_content_type) + ' ' + x.title));
+            for (const g of groups) {
+              try { const sub = await retry(() => browse(g.media_content_id, g.media_content_type), 2); accs = accs.concat((sub.children || []).filter(isLibNode)); } catch (e) { /* ignore */ }
+            }
+          }
+          return accs.map((a) => ({ id: a.media_content_id, type: a.media_content_type, title: a.title || 'Spotify' }));
+        };
         const loadLibrary = async (force) => {
           const key = S.ent;
           const c = G.lib[key];
-          if (!force && c && (c.loading || Date.now() - c.t < TTL)) return;
-          G.lib[key] = { loading: true, t: 0, items: c ? c.items : null };
+          const cur = curAccId();
+          if (!force && c && (c.loading || (Date.now() - c.t < TTL && c.acc === cur))) return;
+          G.lib[key] = { loading: true, t: 0, items: c && c.acc === cur ? c.items : null, acc: c ? c.acc : null };
           renderJukeboxLib();
           try {
-            const r = await retry(() => browse());
-            const node = (r.children || []).find((x) => String(x.media_content_type).indexOf('spotify://library') === 0);
-            if (!node) throw new Error('Keine Spotify-Integration im Sonos-Medienbrowser gefunden');
-            const lib = await retry(() => browse(node.media_content_id, node.media_content_type), 2);
+            const accs = await findAccounts();
+            if (!accs.length) throw new Error('Keine Spotify-Integration im Sonos-Medienbrowser gefunden');
+            G.acc = accs;
+            const node = pickAccount(accs);
+            const lib = await retry(() => browse(node.id, node.type), 2);
             const pl = (lib.children || []).find((x) => /current_user_playlists$/.test(x.media_content_type));
             if (!pl) throw new Error('Playlists nicht gefunden');
             const list = await retry(() => browse(pl.media_content_id, pl.media_content_type), 2);
-            G.lib[key] = { t: Date.now(), items: (list.children || []).filter((x) => x.can_play) };
+            G.lib[key] = { t: Date.now(), items: (list.children || []).filter((x) => x.can_play), acc: node.id };
           } catch (e) {
-            G.lib[key] = { t: Date.now(), items: null, error: (e && (e.message || e.code)) || 'Fehler' };
+            G.lib[key] = { t: Date.now(), items: null, acc: null, error: (e && (e.message || e.code)) || 'Fehler' };
           }
           renderJukeboxLib();
+        };
+        const accChips = () => {
+          if (S.cfg.show_account_switch === false || !G.acc || G.acc.length < 2) return '';
+          const cur = curAccId();
+          return '<div class="sj-chips sj-acc">' + G.acc.map((a, i) => '<button class="sj-chip' + (a.id === cur ? ' is-on' : '') + '" data-act="lib-acc" data-i="' + i + '">' + icon('mdi:account-music') + esc(a.title) + '</button>').join('') + '</div>';
         };
         const tileHtml = (art, fallbackIcon, name, act, i) =>
           '<div class="sj-tile" data-act="' + act + '" data-i="' + i + '" data-mode="replace" data-name="' + esc(String(name || '').toLowerCase()) + '" role="button">'
@@ -700,7 +748,8 @@ sonos_jukebox:
           if (!box) return;
           if (S.cfg.show_spotify_library === false) { box.innerHTML = ''; return; }
           const c = G.lib[S.ent];
-          const head = '<div class="sj-h">Spotify-Playlists<button class="sj-btn sj-btn-s" data-act="lib-reload" title="Neu laden">' + icon('mdi:refresh') + '</button></div>';
+          if (c && c.items && !c.loading && G.acc && c.acc !== curAccId()) { loadLibrary(true); return; }
+          const head = '<div class="sj-h">Spotify-Playlists<button class="sj-btn sj-btn-s" data-act="lib-reload" title="Neu laden">' + icon('mdi:refresh') + '</button></div>' + accChips();
           if (!c) { box.innerHTML = head + '<button class="sj-chip sj-more" data-act="lib-reload">' + icon('mdi:spotify') + 'Bibliothek laden</button>'; return; }
           if (c.loading && !c.items) { box.innerHTML = head + '<div class="sj-loading"><div class="sj-spin"></div></div>'; return; }
           if (!c.items) { box.innerHTML = head + '<div class="sj-empty">Spotify-Bibliothek gerade nicht erreichbar.<br>' + esc(c.error) + '</div><button class="sj-chip sj-more" data-act="lib-reload">' + icon('mdi:refresh') + 'Erneut versuchen</button>'; return; }
@@ -994,6 +1043,7 @@ sonos_jukebox:
               case 'jb': { const p = S.jb && S.jb[i]; if (p) await playLink(p.link.url, mode, p.name); break; }
               case 'lib': { const it = S.lib && S.lib[i]; if (it) await playItem(it, mode); break; }
               case 'lib-reload': loadLibrary(true); break;
+              case 'lib-acc': { const a = G.acc && G.acc[i]; if (a) { ls.set(ACC_KEY, a.id); loadLibrary(true); } break; }
               case 'join': await toggleJoin(id); break;
               case 'join-all': {
                 const mem = members();
@@ -1328,6 +1378,33 @@ sonos_jukebox:
           default: true
           selector:
             boolean: {}
+        - name: show_account_switch
+          label: Umschalter für mehrere Spotify-Konten anzeigen
+          default: true
+          selector:
+            boolean: {}
+        - name: spotify_account
+          label: Standard-Spotify-Konto (Name wie in der Spotify-Integration, leer = erstes)
+          selector:
+            text: {}
+        - name: spotify_accounts
+          label: Spotify-Konto pro Home-Assistant-Benutzer
+          selector:
+            object:
+              multiple: true
+              label_field: user
+              description_field: account
+              fields:
+                user:
+                  label: HA-Benutzer (Anzeigename)
+                  required: true
+                  selector:
+                    text: {}
+                account:
+                  label: Spotify-Konto (Name wie in der Spotify-Integration)
+                  required: true
+                  selector:
+                    text: {}
         - name: autoload_library
           label: Spotify-Bibliothek automatisch laden
           default: true
