@@ -59,6 +59,7 @@ Alle Optionen lassen sich auch im Karten-Editor unter *Modules → Sonos Jukebox
 | `strip_sonos` | `true` | „Sonos“ aus Lautsprechernamen entfernen |
 | `tabs` | alle | Auswahl aus `favorites`, `jukebox`, `rooms`, `queue` |
 | `default_tab` / `remember_tab` | `favorites` / `true` | Startbereich, zuletzt genutzten merken |
+| `collapsible` | `false` | Bereiche unter dem Player starten zugeklappt; Tipp auf einen Tab klappt auf, erneuter Tipp auf den offenen Tab klappt zu |
 | `favorite_columns` | `3` | Spalten bei den Favoriten |
 | `playlists` | – | Liste aus `uri` (Spotify-Link), optional `name`, `image`, `icon` |
 | `jukebox_title` / `jukebox_columns` | `Deine Jukebox` / `2` | Überschrift und Spalten der eigenen Playlists |
